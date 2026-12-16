@@ -57,6 +57,7 @@ A typo in the file stops with a message naming the field, for example `monitors[
 
 ```bash
 pulsewatch check     # one round; exit 1 if anything is down. Made for cron.
+pulsewatch check --only API   # check a single monitor
 pulsewatch run       # keep checking every `interval` seconds
 pulsewatch status    # the table above; add --json for machines
 pulsewatch page -o /var/www/status.html --title "Acme status"
