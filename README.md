@@ -46,6 +46,7 @@ Python 3.10 or newer.
 | `monitors[].timeout` | 10 | Seconds before a check gives up |
 | `monitors[].fail_after` | 2 | Failed checks in a row before the monitor is down |
 | `monitors[].max_ms` | no limit | A response slower than this many milliseconds fails the check |
+| `monitors[].headers` | none | Extra request headers, for example an API key for a health endpoint |
 | `interval` | 60 | Seconds between rounds in `run` |
 | `webhook` | none | Where alerts are posted |
 | `retention_days` | 90 | How long check history is kept |
