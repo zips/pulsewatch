@@ -37,6 +37,7 @@ class Monitor:
     timeout: float = 10.0
     fail_after: int = 2  # failed checks in a row before the monitor counts as down
     max_ms: int = 0  # a slower response fails the check; 0 means no limit
+    headers: tuple[tuple[str, str], ...] = ()  # extra request headers
 
 
 @dataclass(frozen=True)
@@ -91,17 +92,21 @@ def load_config(data: object) -> Config:
         if name in names:
             raise ConfigError(f"{where}.name: {name!r} is used twice")
         names.add(name)
-        unknown = set(item) - {"name", "url", "expect_status", "contains", "timeout", "fail_after", "max_ms"}
+        unknown = set(item) - {"name", "url", "expect_status", "contains", "timeout", "fail_after", "max_ms", "headers"}
         if unknown:
             raise ConfigError(f"{where}: unknown field {sorted(unknown)[0]!r}")
         fail_after = item.get("fail_after", 2)
         if not isinstance(fail_after, int) or fail_after < 1:
             raise ConfigError(f"{where}.fail_after: expected a whole number, 1 or more")
+        raw_headers = item.get("headers", {})
+        if not isinstance(raw_headers, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in raw_headers.items()):
+            raise ConfigError(f"{where}.headers: expected an object of text values")
+        headers = tuple(sorted(raw_headers.items()))
         max_ms = item.get("max_ms", 0)
         if not isinstance(max_ms, int) or isinstance(max_ms, bool) or max_ms < 0:
             raise ConfigError(f"{where}.max_ms: expected milliseconds, 0 or more")
         monitors.append(
-            Monitor(name, url, int(item.get("expect_status", 200)), str(item.get("contains", "")), float(item.get("timeout", 10)), fail_after, max_ms)
+            Monitor(name, url, int(item.get("expect_status", 200)), str(item.get("contains", "")), float(item.get("timeout", 10)), fail_after, max_ms, headers)
         )
     interval = data.get("interval", 60)
     if not isinstance(interval, int) or interval < 5:
@@ -111,7 +116,7 @@ def load_config(data: object) -> Config:
 
 def http_probe(monitor: Monitor) -> Result:
     """The real check. Never raises: every failure comes back as a Result."""
-    request = urllib.request.Request(monitor.url, headers={"User-Agent": f"pulsewatch/{__version__}"})
+    request = urllib.request.Request(monitor.url, headers={"User-Agent": f"pulsewatch/{__version__}", **dict(monitor.headers)})
     started = time.monotonic()
 
     def elapsed() -> int:
