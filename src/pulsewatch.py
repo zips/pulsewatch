@@ -288,7 +288,7 @@ def to_table(rows: list[dict]) -> str:
 
 
 _PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{refresh}
 <title>{title}</title>
 <style>
 body{{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:48px auto;padding:0 20px;color:#16181d;background:#fafafa}}
@@ -312,7 +312,7 @@ def _bar_colour(value: float | None) -> str:
     return "#1a7f4b" if value >= 99.5 else "#d9a400" if value >= 95 else "#c0392b"
 
 
-def render_page(config: Config, store: Store, now: float, title: str = "Status", days: int = 30) -> str:
+def render_page(config: Config, store: Store, now: float, title: str = "Status", days: int = 30, refresh: int = 0) -> str:
     """A self-contained HTML status page: no scripts, no external files."""
     rows = status_rows(config, store, now)
     down = [row["name"] for row in rows if row["up"] is False]
@@ -337,6 +337,7 @@ def render_page(config: Config, store: Store, now: float, title: str = "Status",
         )
     return _PAGE.format(
         title=html.escape(title),
+        refresh=f'<meta http-equiv="refresh" content="{refresh}">' if refresh > 0 else "",
         updated=time.strftime("%Y-%m-%d %H:%M", time.gmtime(now)),
         banner=banner,
         banner_class=banner_class,
@@ -351,6 +352,7 @@ def main(argv: list[str] | None = None, probe: Probe = http_probe, clock: Callab
     parser.add_argument("--db", default="pulsewatch.db", help="SQLite database (default pulsewatch.db)")
     parser.add_argument("-o", "--output", default="status.html", help="where `page` writes (default status.html)")
     parser.add_argument("--title", default="Status", help="heading of the status page")
+    parser.add_argument("--refresh", type=int, default=0, metavar="SECONDS", help="make the status page reload itself this often")
     parser.add_argument("--json", action="store_true", help="`status` prints JSON")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
@@ -379,7 +381,7 @@ def main(argv: list[str] | None = None, probe: Probe = http_probe, clock: Callab
         rows = status_rows(config, store, clock())
         sys.stdout.write(json.dumps(rows, indent=2) + "\n" if args.json else to_table(rows))
         return 0
-    Path(args.output).write_text(render_page(config, store, clock(), args.title), encoding="utf-8")
+    Path(args.output).write_text(render_page(config, store, clock(), args.title, refresh=args.refresh), encoding="utf-8")
     print(f"wrote {args.output}")
     return 0
 
