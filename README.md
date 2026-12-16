@@ -60,6 +60,7 @@ pulsewatch check     # one round; exit 1 if anything is down. Made for cron.
 pulsewatch run       # keep checking every `interval` seconds
 pulsewatch status    # the table above; add --json for machines
 pulsewatch page -o /var/www/status.html --title "Acme status"
+pulsewatch page --refresh 60   # the page reloads itself every minute
 ```
 
 From cron, checking every minute and refreshing the page:
