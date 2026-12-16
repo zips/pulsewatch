@@ -159,6 +159,12 @@ def test_status_table_and_page():
     assert "1 of 2 services are down" in page and page.count("<i style") == 60 and "<script" not in page
 
 
+def test_status_page_can_reload_itself():
+    page = pulsewatch.render_page(CONFIG, Store(), DAY, refresh=60)
+    assert '<meta http-equiv="refresh" content="60">' in page
+    assert "http-equiv" not in pulsewatch.render_page(CONFIG, Store(), DAY)
+
+
 def test_webhook_posts_slack_shaped_json(monkeypatch):
     seen = {}
 
