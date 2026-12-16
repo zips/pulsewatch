@@ -28,11 +28,23 @@ def test_config_is_validated_field_by_field():
         ({"monitors": [{"url": "https://a.test", "name": "x"}, {"url": "https://b.test", "name": "x"}]}, "used twice"),
         ({"monitors": [{"url": "https://a.test", "retries": 3}]}, "unknown field 'retries'"),
         ({"monitors": [{"url": "https://a.test", "fail_after": 0}]}, "fail_after"),
+        ({"monitors": [{"url": "https://a.test", "max_ms": -5}]}, "max_ms"),
         ({"monitors": [{"url": "https://a.test"}], "interval": 1}, "interval"),
     ]:
         with pytest.raises(ConfigError) as caught:
             load_config(bad)
         assert text in str(caught.value)
+
+
+def test_slow_responses_fail_only_when_a_limit_is_set():
+    slow = Result(True, 200, 900)
+    limited = Monitor("api", "https://api.test/", max_ms=500)
+    judged = pulsewatch.judge_speed(limited, slow)
+    assert not judged.ok and judged.error == "took 900ms, limit is 500ms"
+    assert pulsewatch.judge_speed(limited, Result(True, 200, 500)).ok
+    assert pulsewatch.judge_speed(SHOP, slow) is slow
+    assert pulsewatch.judge_speed(limited, DOWN) is DOWN
+    assert load_config({"monitors": [{"url": "https://a.test", "max_ms": 800}]}).monitors[0].max_ms == 800
 
 
 def test_one_failure_is_not_an_outage_but_two_in_a_row_are():

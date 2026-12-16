@@ -36,6 +36,7 @@ class Monitor:
     contains: str = ""  # text the page must include
     timeout: float = 10.0
     fail_after: int = 2  # failed checks in a row before the monitor counts as down
+    max_ms: int = 0  # a slower response fails the check; 0 means no limit
 
 
 @dataclass(frozen=True)
@@ -90,14 +91,17 @@ def load_config(data: object) -> Config:
         if name in names:
             raise ConfigError(f"{where}.name: {name!r} is used twice")
         names.add(name)
-        unknown = set(item) - {"name", "url", "expect_status", "contains", "timeout", "fail_after"}
+        unknown = set(item) - {"name", "url", "expect_status", "contains", "timeout", "fail_after", "max_ms"}
         if unknown:
             raise ConfigError(f"{where}: unknown field {sorted(unknown)[0]!r}")
         fail_after = item.get("fail_after", 2)
         if not isinstance(fail_after, int) or fail_after < 1:
             raise ConfigError(f"{where}.fail_after: expected a whole number, 1 or more")
+        max_ms = item.get("max_ms", 0)
+        if not isinstance(max_ms, int) or isinstance(max_ms, bool) or max_ms < 0:
+            raise ConfigError(f"{where}.max_ms: expected milliseconds, 0 or more")
         monitors.append(
-            Monitor(name, url, int(item.get("expect_status", 200)), str(item.get("contains", "")), float(item.get("timeout", 10)), fail_after)
+            Monitor(name, url, int(item.get("expect_status", 200)), str(item.get("contains", "")), float(item.get("timeout", 10)), fail_after, max_ms)
         )
     interval = data.get("interval", 60)
     if not isinstance(interval, int) or interval < 5:
@@ -125,7 +129,14 @@ def http_probe(monitor: Monitor) -> Result:
         return Result(False, status, elapsed(), f"expected HTTP {monitor.expect_status}, got {status}")
     if monitor.contains and monitor.contains not in body:
         return Result(False, status, elapsed(), f"page does not contain {monitor.contains!r}")
-    return Result(True, status, elapsed())
+    return judge_speed(monitor, Result(True, status, elapsed()))
+
+
+def judge_speed(monitor: Monitor, result: Result) -> Result:
+    """Turn a passing check into a failure when it was slower than the monitor allows."""
+    if result.ok and monitor.max_ms and result.ms > monitor.max_ms:
+        return Result(False, result.status, result.ms, f"took {result.ms}ms, limit is {monitor.max_ms}ms")
+    return result
 
 
 class Store:
