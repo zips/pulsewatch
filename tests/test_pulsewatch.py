@@ -181,6 +181,22 @@ def test_webhook_posts_slack_shaped_json(monkeypatch):
     assert seen == {"url": "https://hooks.test/x", "body": {"text": "DOWN: api is failing: timed out. https://api.test/health"}}
 
 
+def test_only_limits_the_run_to_one_monitor(tmp_path, capsys):
+    config = tmp_path / "pulsewatch.json"
+    config.write_text(json.dumps({"monitors": [{"name": "api", "url": "https://api.test/"}, {"name": "shop", "url": "https://shop.test/"}]}))
+    common = ["-c", str(config), "--db", str(tmp_path / "p.db")]
+    probed = []
+
+    def probe(monitor):
+        probed.append(monitor.name)
+        return UP
+
+    assert pulsewatch.main(["check", "--only", "shop", *common], probe=probe, clock=lambda: 1.0) == 0
+    assert probed == ["shop"]
+    assert pulsewatch.main(["check", "--only", "nope", *common], probe=probe) == 2
+    assert "no monitor is named 'nope'" in capsys.readouterr().err
+
+
 def test_cli_check_status_and_page(tmp_path, capsys):
     config = tmp_path / "pulsewatch.json"
     config.write_text(json.dumps({"monitors": [{"name": "api", "url": "https://api.test/health", "fail_after": 1}]}))
