@@ -47,6 +47,35 @@ def test_slow_responses_fail_only_when_a_limit_is_set():
     assert load_config({"monitors": [{"url": "https://a.test", "max_ms": 800}]}).monitors[0].max_ms == 800
 
 
+def test_custom_headers_are_validated_and_sent(monkeypatch):
+    config = load_config({"monitors": [{"url": "https://a.test", "headers": {"X-Api-Key": "k"}}]})
+    assert config.monitors[0].headers == (("X-Api-Key", "k"),)
+    with pytest.raises(ConfigError, match="headers"):
+        load_config({"monitors": [{"url": "https://a.test", "headers": {"X-Api-Key": 5}}]})
+
+    sent = {}
+
+    class Reply:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, size):
+            return b""
+
+    def fake_urlopen(request, timeout):
+        sent.update(request.header_items())
+        return Reply()
+
+    monkeypatch.setattr(pulsewatch.urllib.request, "urlopen", fake_urlopen)
+    assert pulsewatch.http_probe(config.monitors[0]).ok
+    assert sent["X-api-key"] == "k" and sent["User-agent"].startswith("pulsewatch/")
+
+
 def test_one_failure_is_not_an_outage_but_two_in_a_row_are():
     store = Store()
     assert store.record(SHOP, 0, UP) is None
