@@ -15,7 +15,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -354,6 +354,7 @@ def main(argv: list[str] | None = None, probe: Probe = http_probe, clock: Callab
     parser.add_argument("--title", default="Status", help="heading of the status page")
     parser.add_argument("--refresh", type=int, default=0, metavar="SECONDS", help="make the status page reload itself this often")
     parser.add_argument("--json", action="store_true", help="`status` prints JSON")
+    parser.add_argument("--only", metavar="NAME", help="work on this one monitor")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
 
@@ -362,6 +363,12 @@ def main(argv: list[str] | None = None, probe: Probe = http_probe, clock: Callab
     except (OSError, json.JSONDecodeError, ConfigError) as exc:
         print(f"pulsewatch: {exc}", file=sys.stderr)
         return 2
+    if args.only:
+        chosen = tuple(m for m in config.monitors if m.name == args.only)
+        if not chosen:
+            print(f"pulsewatch: no monitor is named {args.only!r}", file=sys.stderr)
+            return 2
+        config = replace(config, monitors=chosen)
     store = Store(args.db)
     notify = webhook_notifier(config.webhook) if config.webhook else None
 
